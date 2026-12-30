@@ -60,6 +60,35 @@ class AIIDTests(unittest.TestCase):
             path.write_text(json.dumps(VALID), encoding="utf-8")
             self.assertEqual(load_descriptor(path), VALID)
 
+    def test_rejects_non_json_constants(self):
+        # NaN/Infinity are Python json extensions, not JSON (SPEC 3.1:
+        # readers must reject malformed JSON), wherever they appear.
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "photo.jpeg.aiid"
+                    path.write_text(
+                        '{"aiid_version": "0.1",'
+                        ' "identity": {"id": "urn:example:asset:123", "type": "image"},'
+                        f' "metadata": {{"value": {constant}}}}}',
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(AIIDError):
+                        load_descriptor(path)
+
+    def test_rejects_invalid_utf8_and_bom(self):
+        valid = json.dumps(VALID).encode("utf-8")
+        for label, data in (
+            ("invalid-utf8", valid.replace(b"image", b"\xffmage")),
+            ("bom", b"\xef\xbb\xbf" + valid),
+        ):
+            with self.subTest(label=label):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "photo.jpeg.aiid"
+                    path.write_bytes(data)
+                    with self.assertRaises(AIIDError):
+                        load_descriptor(path)
+
     def test_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as directory:
             descriptor_path = Path(directory) / "photo.jpeg.aiid"
