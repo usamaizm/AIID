@@ -40,6 +40,11 @@ def validate_descriptor(value: Any) -> dict[str, Any]:
     return value
 
 
+def _reject_json_constant(name: str) -> Any:
+    """Reject Python's non-JSON NaN/Infinity extensions (SPEC section 3.1)."""
+    raise AIIDError(f"invalid JSON: {name} is not a JSON value")
+
+
 def load_descriptor(path: str | Path) -> dict[str, Any]:
     """Load a UTF-8 JSON AIID descriptor and validate its core structure."""
     descriptor_path = Path(path)
@@ -48,7 +53,7 @@ def load_descriptor(path: str | Path) -> dict[str, Any]:
     except (OSError, UnicodeError) as exc:
         raise AIIDError(f"cannot read descriptor: {exc}") from exc
     try:
-        value = json.loads(text)
+        value = json.loads(text, parse_constant=_reject_json_constant)
     except json.JSONDecodeError as exc:
         raise AIIDError(f"invalid JSON: {exc}") from exc
     return validate_descriptor(value)
